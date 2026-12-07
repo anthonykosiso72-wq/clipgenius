@@ -298,6 +298,16 @@ nav.tabs span{display:block}
     <span class="chip" data-res="1080" role="button" tabindex="0" onclick="setRes('1080')">1080p</span>
   </div>
   <p class="meta" id="resNote" style="margin-top:6px">720p renders faster. 1080p takes longer and is more likely to time out on the free server for long videos.</p>
+  <h2>Background music</h2>
+  <div class="chips" style="margin-top:6px">
+    <span class="chip on" data-music="auto" role="button" tabindex="0" onclick="setMusic('auto')">Auto (licensed library)</span>
+    <span class="chip" data-music="off" role="button" tabindex="0" onclick="setMusic('off')">Off</span>
+  </div>
+  <div class="chips" style="margin-top:8px">
+    <span class="chip" data-mlevel="subtle" role="button" tabindex="0" onclick="setMusicLevel('subtle')">Subtle</span>
+    <span class="chip on" data-mlevel="balanced" role="button" tabindex="0" onclick="setMusicLevel('balanced')">Balanced</span>
+  </div>
+  <p class="meta" style="margin-top:6px">Music plays only when the licensed library has a matching track. Your voice always stays on top.</p>
   <h2>B. Describe How You Want Your Video Edited <span class="meta">(optional)</span></h2>
   <textarea id="prompt" style="min-height:160px" placeholder="Tell ClipGenius how you want your video edited. For example: Add bold animated captions using my selected font, highlight important words in yellow, remove long pauses, add smooth zoom effects, improve the pacing, and make the video engaging."></textarea>
   <div class="chips" style="margin-top:10px">
@@ -791,7 +801,7 @@ function backendGenerate(o){
   const base=CFG_API.url.replace(/\/$/,'');
   S.lastOpts=o||null;S.jobName=file.name;
   const fd=new FormData();
-  fd.append('video',file,file.name);fd.append('language','en');fd.append('font',backendFontName());fd.append('prompt',prompt);fd.append('resolution',S.resolution||'720');
+  fd.append('video',file,file.name);fd.append('language','en');fd.append('font',backendFontName());fd.append('prompt',prompt);fd.append('resolution',S.resolution||'720');fd.append('music',S.music||'auto');fd.append('music_level',S.musicLevel||'balanced');
   if(o&&o.plan)fd.append('plan',JSON.stringify(o.plan));
   if(S.fontFile)fd.append('font_file',S.fontFile,S.fontFile.name);
   go('result');
@@ -1052,5 +1062,10 @@ function setRes(v){
   $$('[data-res]').forEach(c=>{c.classList.toggle('on',c.dataset.res===v);c.setAttribute('aria-pressed',c.dataset.res===v)});
   $('#resNote').textContent=v==='1080'?'1080p looks sharper but renders more slowly. Long videos may time out on the free server; use 720p if that happens.':'720p renders faster. 1080p takes longer and is more likely to time out on the free server for long videos.';
 }
+
+/* ===== Background music controls (Stage 3) ===== */
+S.music='auto';S.musicLevel='balanced';
+function setMusic(v){S.music=v;$$('[data-music]').forEach(c=>c.classList.toggle('on',c.dataset.music===v))}
+function setMusicLevel(v){S.musicLevel=v;$$('[data-mlevel]').forEach(c=>c.classList.toggle('on',c.dataset.mlevel===v))}
 </script>
 </body></html>
