@@ -1156,13 +1156,16 @@ async function anSend(){
   let api=text||('Analyze '+vidRefs.map(r=>'@'+r).join(' and '));
   const missing=vidRefs.filter(r=>!new RegExp('@'+r+'\\b').test(text));
   if(text&&missing.length) api+=' (attached: '+missing.map(r=>'@'+r).join(', ')+')';
+  const stale=atts.filter(a=>a.kind==='video'&&(anStale(a)||a.ai==='expired'));
+  if(stale.length){ stale.forEach(a=>{a.gemini=null;a.ai='expired'}); anSave(); anRender(); return toast('Expired on Gemini after 48 hours. Attach those videos again.'); }
+  const sentVideos=p.attachments.filter(a=>a.kind==='video'&&a.gemini&&!anStale(a));
   if(!p.title) p.title=(text||(atts[0]?atts[0].name:'Video analysis')).slice(0,40);
   p.messages.push({role:'user',text,refs,api,ts:Date.now()});
   p.draftRefs=[];input.value='';anBusy=true;p.updated=Date.now();anSave();anRender();
   try{
     const r=await fetch(CFG_API.url.replace(/\/$/,'')+'/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
       messages:p.messages.filter(m=>!m.error).slice(-20).map(m=>({role:m.role==='ai'?'assistant':'user',content:m.role==='user'?(m.api||m.text):m.text})),
-      attachments:p.attachments.map(a=>({ref:a.ref,name:a.name,kind:a.kind,duration:a.duration,width:a.width,height:a.height,codec:a.codec,removed:a.removed,gemini_uri:(a.gemini||{}).uri,gemini_mime:(a.gemini||{}).mime}))
+      attachments:p.attachments.map(a=>({ref:a.ref,name:a.name,kind:a.kind,duration:a.duration,width:a.width,height:a.height,codec:a.codec,removed:a.removed,gemini_uri:(a.gemini&&!anStale(a)?a.gemini.uri:undefined),gemini_mime:(a.gemini&&!anStale(a)?a.gemini.mime:undefined)}))
     })});
     let j={};try{j=await r.json()}catch(e){}
     if(!r.ok) throw new Error(j.detail||('HTTP '+r.status));
@@ -1171,6 +1174,7 @@ async function anSend(){
     p.messages.push({role:'ai',text:j.reply,planId,ts:Date.now()});
   }catch(e){
     const msg=e.message==='Failed to fetch'?'Could not reach the server. Check the backend and your connection.':e.message;
+    if(/no longer has this video/.test(msg)) sentVideos.forEach(a=>{a.gemini=null;a.ai='expired'});
     p.messages.push({role:'ai',text:'The assistant could not answer. '+msg,error:true,ts:Date.now()});
   }
   anBusy=false;p.updated=Date.now();anSave();anRender();
@@ -1207,7 +1211,7 @@ function anRender(){
   $('#anDraft').innerHTML=draft.map(r=>{
     const a=anAttById(p,r);if(!a)return '';
     const thumb=a.kind==='image'?anObjUrl(p,a):(a.thumb||'');
-    const st=a.kind!=='video'?'Image':a.ai==='uploading'?'Sending…':a.ai==='ready'?'Ready':a.ai==='failed'?'Failed':'Video';
+    const st=a.kind!=='video'?'Image':a.ai==='uploading'?'Sending…':(a.ai==='expired'||anStale(a))?'Expired':a.ai==='ready'?'Ready':a.ai==='failed'?'Failed':'Video';
     return `<div class="cg-dchip"><div class="cg-dthumb">${thumb?`<img src="${thumb}" alt="">`:'<span>&#9654;</span>'}<button class="cg-dx" type="button" aria-label="Remove @${r}" onclick="anRemove(${r})">✕</button></div><small>@${r} · ${esc(st)}</small></div>`;
   }).join('')+`<button class="cg-add" type="button" aria-label="Add more files" onclick="$('#anFile').click()">+</button>`;
   $('#anSend').disabled=anBusy;
@@ -1215,9 +1219,11 @@ function anRender(){
 }
 
 /* ===== Gemini video understanding for Analyze ===== */
+function anStale(a){return !!(a&&a.gemini&&a.gemini.at&&Date.now()-a.gemini.at>47*3600*1000)}
 function aiLabel(a){
   if(!CFG_API.url) return 'AI video: backend not connected';
   if(a.ai==='uploading') return 'Sending to AI…';
+  if(a.ai==='expired'||anStale(a)) return 'Expired on Gemini. Attach it again.';
   if(a.ai==='ready') return 'Ready for AI';
   if(a.ai==='failed') return 'AI upload failed: '+(a.aiError||'try again');
   if(a.unreadable) return 'AI: not available for this file';
@@ -1230,7 +1236,7 @@ async function anSendToAI(p,att,f){
     const r=await fetch(CFG_API.url.replace(/\/$/,'')+'/api/v1/media/upload',{method:'POST',body:fd});
     let j={}; try{j=await r.json()}catch(e){}
     if(!r.ok) throw new Error(j.detail||('HTTP '+r.status));
-    att.gemini={uri:j.uri,mime:j.mime_type||'video/mp4'}; att.ai='ready'; att.aiError='';
+    att.gemini={uri:j.uri,mime:j.mime_type||'video/mp4',at:Date.now()}; att.ai='ready'; att.aiError='';
   }catch(e){
     att.gemini=null; att.ai='failed';
     att.aiError=e.message==='Failed to fetch'?'Could not reach the server.':e.message;
